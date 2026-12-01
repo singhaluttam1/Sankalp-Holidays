@@ -2,7 +2,7 @@
 
 ## Purpose and status
 
-This is the proposed code and folder layout based on the four project documents in `Files/`. The repository currently contains the documentation and empty directory placeholders only. No product pages, API behavior, database schemas, authentication, or integrations are implemented.
+This is the proposed code and folder layout based on the four project documents in `Files/`. The repository includes a minimal Next.js App Router starter, TypeScript and CSS configuration, environment-file safeguards, and an initial Mongoose connection helper. Product pages, API behavior, database schemas, authentication, and integrations remain to be implemented; the helper has not been connected to a live cluster.
 
 The selected architecture is one Next.js application organized as a modular monolith. Public pages and the authenticated admin dashboard share the application, business modules, and MongoDB/Mongoose data layer. Route handlers should stay thin; domain rules belong in module services; persistence belongs in module repositories/models.
 
@@ -10,19 +10,35 @@ The selected architecture is one Next.js application organized as a modular mono
 
 ```text
 .
-├── Files/                                  # Supplied product and design documents
-├── PROJECT_STRUCTURE.md                    # This architecture and file map
+├── Files/                                  # Supplied product, design, and structure documents
+│   ├── Sankalp_Holidays_2.0_PRD.pdf
+│   ├── Sankalp_Holidays_2.0_Monolithic_System_Design.pdf
+│   ├── Sankalp_Holidays_2.0_Database_Design.pdf
+│   ├── Sankalp_Holidays_2.0_API_Design.pdf
+│   └── PROJECT_STRUCTURE.md                # This architecture and file map
+├── AGENTS.md                               # Persistent implementation rules
+├── .env.example                            # Safe placeholder for local variables
+├── .gitignore                              # Excludes local environment secrets
+├── next.config.ts                          # Next.js configuration
+├── next-env.d.ts                           # Next.js TypeScript references
+├── package.json                            # Framework dependencies and scripts
 ├── README.md
+├── tsconfig.json                           # TypeScript and @/* path configuration
 ├── public/
 │   ├── brand/                              # Supplied logo and brand assets
 │   ├── icons/                              # Static icons and favicons
-│   └── images/                             # Static, non-CMS images
+│   └── images/                             # Approved static destination photography
 └── src/
     ├── app/                                # Next.js App Router entry points
-    │   ├── (site)/                         # Public website route group
+    │   ├── layout.tsx                      # Root document and metadata
+    │   ├── globals.css                     # Global CSS foundation
+    │   └── (site)/                         # Public website route group
+    │       ├── layout.tsx
+    │       └── page.tsx                    # Starter home page at /
     │   ├── admin/                          # Sign-in and protected admin routes
     │   └── api/v1/                         # Versioned HTTP API route handlers
     ├── components/                         # Reusable presentation components
+    │   ├── home/                            # Homepage sections
     │   ├── admin/
     │   ├── destinations/
     │   ├── forms/
@@ -31,10 +47,13 @@ The selected architecture is one Next.js application organized as a modular mono
     │   ├── reviews/
     │   └── ui/
     ├── config/                             # Navigation and application configuration
+    │   ├── homepage-content.ts              # Phase-one public content references
+    │   └── site-content.ts                  # Public contact and navigation
     ├── lib/                                # Shared infrastructure and adapters
     │   ├── api/
     │   ├── auth/
     │   ├── db/
+    │   │   └── mongoose.ts                 # Server-side connection helper
     │   ├── logging/
     │   ├── media/
     │   ├── notifications/
@@ -147,7 +166,9 @@ src/app/
             └── [id]/route.ts
 ```
 
-The exact endpoint set can be refined before implementation; the list above follows the API design document and adds detail routes for the documented admin workflows.
+The homepage now uses a responsive public shell and content sections. Its initial contact, destination and package references come from the existing public site; published MongoDB content will replace these references as the relevant services are implemented. The rest of the route map remains planned. The exact endpoint set can be refined; the list above follows the API design document and adds detail routes for documented admin workflows.
+
+Tailwind CSS is the styling foundation, with small project-specific styles in `src/app/globals.css`. Reusable UI primitives belong under `src/components/ui/` and should follow the shadcn/ui component approach.
 
 ## Domain ownership
 
