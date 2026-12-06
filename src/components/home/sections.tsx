@@ -1,29 +1,24 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  destinations,
-  featuredPackages,
-  galleryImages,
-  tourCategories,
-} from "@/config/homepage-content";
+import { cache } from "react";
+import { featuredDestinationSlugs, galleryImages, homepageCarouselPackageSlugs, tourCategories } from "@/config/homepage-content";
 import { company } from "@/config/site-content";
+import { isStitchDesignPreview, stitchHomepagePackages, stitchPreviewDestinations } from "@/config/stitch-preview-content";
 import { ButtonLink } from "@/components/ui/button-link";
+import { DestinationGrid, EmptyCatalogue, formatStartingPrice, PackageGrid } from "@/components/catalog/catalog-ui";
+import { listPublishedDestinations } from "@/modules/destinations/services/destination.service";
+import { listPublishedPackages } from "@/modules/packages/services/package.service";
+import { listPublicGalleryItems } from "@/modules/gallery/services/public-gallery.service";
+import { listPublicOffers } from "@/modules/offers/services/public-offer.service";
+import { listPublicBlogPosts } from "@/modules/blog/services/public-blog.service";
+import { getPublicSiteSettings } from "@/modules/settings/services/public-site-settings.service";
+import { EnquiryForm } from "@/components/home/enquiry-form";
+import { HeroCarousel, type HeroCarouselSlide } from "@/components/home/hero-carousel";
 
 function ArrowIcon() {
   return (
-    <svg
-      aria-hidden="true"
-      className="h-4 w-4 shrink-0"
-      fill="none"
-      viewBox="0 0 16 16"
-    >
-      <path
-        d="M2.5 8h10m0 0L8.7 4.2M12.5 8l-3.8 3.8"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth="1.5"
-      />
+    <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 16 16">
+      <path d="M2.5 8h10m0 0L8.7 4.2M12.5 8l-3.8 3.8" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -32,115 +27,105 @@ function SectionHeading({
   eyebrow,
   title,
   description,
-  centered = false,
+  className = "",
 }: {
   eyebrow: string;
   title: string;
   description?: string;
-  centered?: boolean;
+  className?: string;
 }) {
   return (
-    <div className={centered ? "section-heading section-heading--center" : "section-heading"}>
+    <div className={`section-heading ${className}`}>
       <p className="eyebrow">{eyebrow}</p>
-      <h2 className="font-display text-4xl font-medium leading-[0.98] tracking-[-0.035em] text-ink sm:text-5xl lg:text-6xl">
-        {title}
-      </h2>
+      <h2 className="font-display text-4xl font-medium leading-[0.98] tracking-[-0.035em] text-ink sm:text-5xl lg:text-6xl">{title}</h2>
       {description ? <p className="section-description">{description}</p> : null}
     </div>
   );
 }
 
-export function HeroSection() {
-  return (
-    <section className="hero-section relative isolate overflow-hidden bg-brand text-white">
-      <div className="hero-section__image absolute inset-0 -z-20">
-        <Image
-          alt=""
-          aria-hidden="true"
-          className="object-cover object-center"
-          fill
-          fetchPriority="high"
-          loading="eager"
-          sizes="100vw"
-          src="/images/kashmir.webp"
-        />
-      </div>
-      <div aria-hidden="true" className="hero-section__veil absolute inset-0 -z-10" />
+const getHomepagePackages = cache(async () => {
+  const preview = isStitchDesignPreview();
+  try {
+    const packageResult = await listPublishedPackages({ page: 1, limit: 50, sort: "featured" });
+    if (packageResult.data.length) return { packages: packageResult.data, illustrative: false };
+  } catch (error) {
+    if (!preview) throw error;
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    console.error(`[Homepage Packages] Published records unavailable; using labelled design preview (${errorName}).`);
+  }
 
-      <div className="container-shell flex min-h-[min(780px,calc(100svh-76px))] flex-col justify-center pb-24 pt-20 sm:min-h-[min(820px,calc(100svh-88px))] sm:pb-28">
-        <div className="max-w-4xl">
-          <p className="eyebrow eyebrow--light">
-            Sankalp Holidays <span aria-hidden="true">·</span> Made for you
-          </p>
-          <h1 className="max-w-[12ch] font-display text-6xl font-medium leading-[0.9] tracking-[-0.045em] sm:text-7xl lg:text-8xl xl:text-[7.5rem]">
-            Some places <em className="font-normal text-gold">stay with you.</em>
-            <br />
-            Go find yours.
-          </h1>
-          <p className="mt-7 max-w-xl text-base leading-7 text-white/85 sm:text-lg sm:leading-8">
-            From Himalayan mornings to island sunsets. Extraordinary journeys,
-            thoughtfully planned.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <ButtonLink href="/#contact" variant="light">
-              Plan my trip <ArrowIcon />
-            </ButtonLink>
-            <ButtonLink href="/#destinations" variant="outline">
-              Explore destinations <ArrowIcon />
-            </ButtonLink>
-          </div>
-        </div>
+  return preview
+    ? { packages: stitchHomepagePackages, illustrative: true }
+    : { packages: [], illustrative: false };
+});
 
-        <div className="hero-promises mt-12 grid max-w-2xl grid-cols-3 gap-4 pt-16 lg:mt-auto sm:gap-8">
-          <p><span>01</span>Your pace</p>
-          <p><span>02</span>Your people</p>
-          <p><span>03</span>Your journey</p>
-        </div>
-      </div>
+export async function HeroSection() {
+  const { packages, illustrative } = await getHomepagePackages();
+  const packagesBySlug = new Map(packages.map((packageItem) => [packageItem.slug, packageItem]));
+  const carouselPackages = homepageCarouselPackageSlugs.flatMap((slug) => {
+    const packageItem = packagesBySlug.get(slug);
+    return packageItem ? [packageItem] : [];
+  });
+  const packagesForSlides = carouselPackages.length ? carouselPackages : packages;
+  const slides: HeroCarouselSlide[] = packagesForSlides.flatMap((packageItem) => {
+    const cover = packageItem.images.find((image) => image.isCover && image.url) ??
+      [...packageItem.images].sort((a, b) => a.sortOrder - b.sortOrder).find((image) => image.url);
+    if (!cover?.url) return [];
+    return [{
+      slug: packageItem.slug,
+      title: packageItem.title,
+      summary: packageItem.summary ?? "",
+      imageUrl: cover.url,
+      imageAlt: cover.altText,
+      ...(illustrative ? { illustrative: true } : {}),
+      ...(packageItem.priceFrom !== undefined ? { priceLabel: formatStartingPrice(packageItem.priceFrom) } : {}),
+    }];
+  }).slice(0, homepageCarouselPackageSlugs.length);
 
-      <a className="hero-scroll hidden sm:flex" href="#tour-categories">
-        Scroll to explore <span aria-hidden="true">↓</span>
-      </a>
-    </section>
-  );
+  return <HeroCarousel slides={slides} />;
 }
 
 export function TourCategorySection() {
+  const domestic = tourCategories[0];
+  const secondary = tourCategories.slice(1);
+  const featured = secondary.slice(0, 2);
+  const bottom = secondary.slice(2);
+
   return (
     <section className="section-space bg-canvas" id="tour-categories">
       <div className="container-shell">
-        <SectionHeading
-          centered
-          description="Choose the kind of journey you have in mind. The team can help shape the route around your dates and interests."
-          eyebrow="Curated with care"
-          title="Find a journey that feels like yours."
-        />
-
-        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {tourCategories.map((category, index) => (
-            <Link
-              className="category-card group"
-              href={category.href}
-              id={category.id}
-              key={category.id}
-            >
-              <div className="category-card__image relative">
-                <Image
-                  alt={category.imageAlt}
-                  className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
-                  src={category.image}
-                />
-              </div>
-              <div className="category-card__content">
-                <p className="eyebrow">0{index + 1} · {category.label}</p>
-                <h3>{category.title}</h3>
-                <p>{category.description}</p>
-                <span className="category-card__arrow" aria-hidden="true">
-                  <ArrowIcon />
-                </span>
-              </div>
+        <div className="home-section-intro">
+          <SectionHeading eyebrow="Experience the extraordinary" title="Curated travel categories" />
+          <p className="section-description">Every travel style calls for a distinct touch. Explore journeys for cultural discoveries, quiet retreats and shared family moments.</p>
+        </div>
+        <div className="category-editorial-grid">
+          <article className="category-feature-card">
+            <div className="category-feature-card__copy">
+              <div className="category-card__topline"><span>Featured category</span><span>01 — India</span></div>
+              <h3>Domestic Escapes</h3>
+              <p>Journeys across India’s landscapes, heritage and hill stations, including Kashmir, Rajasthan and Kerala.</p>
+              <Link className="home-text-link" href={domestic.href}>Explore domestic escapes <ArrowIcon /></Link>
+            </div>
+            <Link aria-label="Explore domestic journeys" className="category-feature-card__image" href={domestic.href}>
+              <Image alt={domestic.imageAlt} className="object-cover transition-transform duration-700 group-hover:scale-105" fill sizes="(max-width: 767px) 100vw, 58vw" src={domestic.image} />
+            </Link>
+          </article>
+          <div className="category-feature-stack">
+            {featured.map((category, index) => (
+              <Link className="category-feature-card category-feature-card--compact" href={category.href} key={category.id}>
+                <div className="category-card__topline"><span>{index === 0 ? "Worldwide" : "Sacred trails"}</span><span>0{index + 2}</span></div>
+                <h3>{index === 0 ? "International Journeys" : "Spiritual Journeys"}</h3>
+                <p>{index === 0 ? "Explore trips across destinations beyond India." : "Explore pilgrimage routes including Char Dham and Jyotirlinga journeys."}</p>
+                <span className="home-text-link">{index === 0 ? "Discover global tours" : "View pilgrimage journeys"} <ArrowIcon /></span>
+              </Link>
+            ))}
+          </div>
+          {bottom.map((category, index) => (
+            <Link className="category-feature-card category-feature-card--bottom" href={category.href} key={category.id}>
+              <div className="category-card__topline"><span>{index === 0 ? "Pristine nature" : "Shared journeys"}</span><span>0{index + 4}</span></div>
+              <h3>{index === 0 ? "North East Discoveries" : "Group Adventures"}</h3>
+              <p>{index === 0 ? "Explore Meghalaya, Assam, Sikkim and the wider North East." : "Talk with the team about a journey planned for your group."}</p>
+              <span className="home-text-link">{index === 0 ? "Explore the North East" : "Discuss group travel"} <ArrowIcon /></span>
             </Link>
           ))}
         </div>
@@ -149,97 +134,55 @@ export function TourCategorySection() {
   );
 }
 
-export function DestinationSection() {
-  return (
-    <section className="section-space" id="destinations">
-      <div className="container-shell">
-        <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
-          <SectionHeading
-            description="A few places to begin imagining your next trip."
-            eyebrow="Handpicked locales"
-            title="Places worth travelling for."
-          />
-          <ButtonLink className="self-start md:mb-2" href="/#contact" variant="outline">
-            Talk through destinations <ArrowIcon />
-          </ButtonLink>
-        </div>
+export async function DestinationSection() {
+  const destinations = isStitchDesignPreview()
+    ? stitchPreviewDestinations
+    : (() => null)();
+  let displayDestinations = destinations;
+  if (!displayDestinations) {
+    const result = await listPublishedDestinations({ page: 1, limit: 50 });
+    const bySlug = new Map(result.data.map((item) => [item.slug, item]));
+    displayDestinations = featuredDestinationSlugs.flatMap((slug) => {
+      const item = bySlug.get(slug);
+      return item ? [item] : [];
+    });
+  }
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {destinations.map((destination, index) => (
-            <Link
-              className={`destination-card group ${index === 0 ? "destination-card--feature" : ""}`}
-              href="/#contact"
-              key={destination.name}
-            >
-              <div className="destination-card__image relative">
-                <Image
-                  alt={destination.imageAlt}
-                  className="object-cover transition-transform duration-700 group-hover:scale-105"
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  src={destination.image}
-                />
-              </div>
-              <div className="destination-card__veil" />
-              <div className="destination-card__copy">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/80">
-                  {destination.region}
-                </p>
-                <h3>{destination.name}</h3>
-                <p className="max-w-sm text-sm leading-6 text-white/85">
-                  {destination.description}
-                </p>
-                <span className="mt-4 inline-flex items-center gap-2 text-sm font-semibold">
-                  Plan a trip <ArrowIcon />
-                </span>
-              </div>
-            </Link>
-          ))}
+  return (
+    <section className="section-space bg-sage" id="destinations">
+      <div className="container-shell">
+        <div className="home-section-intro home-section-intro--narrow">
+          <SectionHeading eyebrow="Handpicked locales" title="Discover places worth travelling for" description="Explore destinations that inspire unforgettable journeys." />
+          <ButtonLink href="/destinations" variant="outline">Explore destinations <ArrowIcon /></ButtonLink>
+        </div>
+        <div className="mt-10">
+          {displayDestinations.length ? <DestinationGrid destinations={displayDestinations} /> : <EmptyCatalogue action="Browse destinations" description="Published destination details will appear here as they are approved by the Sankalp Holidays team." href="/destinations" title="Explore destinations" />}
         </div>
       </div>
     </section>
   );
 }
 
-export function FeaturedPackageSection() {
-  return (
-    <section className="section-space bg-white" id="packages">
-      <div className="container-shell">
-        <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
-          <SectionHeading
-            description="Explore a few journeys currently listed by Sankalp Holidays. Confirm dates, inclusions and current rates with the team."
-            eyebrow="Featured journeys"
-            title="A starting point for your plans."
-          />
-          <p className="price-note md:mb-2">Current rates are shared on enquiry.</p>
-        </div>
+export async function FeaturedPackageSection() {
+  const { packages } = await getHomepagePackages();
+  const featuredPackages = packages.slice(0, 4);
 
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
-          {featuredPackages.map((packageItem) => (
-            <article className="package-card" key={packageItem.title}>
-              <div className="package-card__image relative">
-                <Image
-                  alt={packageItem.imageAlt}
-                  className="object-cover"
-                  fill
-                  sizes="(max-width: 768px) 100vw, 33vw"
-                  src={packageItem.image}
-                />
-              </div>
-              <div className="package-card__body">
-                <p className="eyebrow">{packageItem.destination}</p>
-                <h3>{packageItem.title}</h3>
-                <div className="package-card__meta">
-                  <span>{packageItem.duration}</span>
-                  <span>Quote on enquiry</span>
-                </div>
-                <ButtonLink className="mt-5 w-full" href="/#contact" variant="primary">
-                  Request a quote <ArrowIcon />
-                </ButtonLink>
-              </div>
-            </article>
-          ))}
+  return (
+    <section className="section-space bg-canvas" id="packages">
+      <div className="container-shell">
+        <div className="home-section-intro">
+          <SectionHeading eyebrow="Curated packages" title="Find your next journey" description="Browse a few journeys and open a package to see its details." />
+          <ButtonLink href="/packages" variant="outline">All packages <ArrowIcon /></ButtonLink>
         </div>
+        <p className="price-note mt-4">Dates, inclusions and current rates are confirmed with the team.</p>
+        <div className="package-category-links" aria-label="Package categories">
+          <Link className="is-active" href="/packages">All packages</Link>
+          <Link href="/domestic-tours">Domestic escapes</Link>
+          <Link href="/pilgrimage-tours">Spiritual &amp; pilgrimage</Link>
+          <Link href="/north-east-tours">North East</Link>
+          <Link href="/international-tours">International</Link>
+        </div>
+        {featuredPackages.length ? <PackageGrid packages={featuredPackages} /> : <EmptyCatalogue action="Browse packages" description="Published package details will appear here when approved for the website." href="/packages" title="Find a journey to explore" />}
       </div>
     </section>
   );
@@ -247,45 +190,19 @@ export function FeaturedPackageSection() {
 
 export function WhySankalpSection() {
   const reasons = [
-    {
-      number: "01",
-      title: "Planned around your trip",
-      text: "Share your dates, destination ideas and preferences to discuss a route with the team.",
-    },
-    {
-      number: "02",
-      title: "Details confirmed with you",
-      text: "Review the itinerary, inclusions and current quote for your chosen dates before confirming.",
-    },
-    {
-      number: "03",
-      title: "A direct conversation",
-      text: "Call or email Sankalp Holidays to talk through your travel plans and questions.",
-    },
+    { icon: "01", title: "Thoughtfully planned itineraries", text: "Discuss the route, pace and trip details with the Sankalp Holidays team." },
+    { icon: "02", title: "Personalised travel assistance", text: "Share your preferences and travel dates to shape a suitable journey." },
+    { icon: "03", title: "Experiences across budgets", text: "Talk through trip options and the quote for your selected dates." },
+    { icon: "04", title: "Support for your journey", text: "Keep in touch with the team as the travel arrangements are confirmed." },
   ];
-
   return (
-    <section className="why-section section-space bg-brand text-white" id="why-sankalp">
+    <section className="section-space bg-brand text-white" id="why-sankalp">
       <div className="container-shell">
-        <SectionHeading
-          centered
-          description="Make a plan that fits the way you want to travel."
-          eyebrow="Travel, made personal"
-          title="Thoughtful planning starts with a conversation."
-        />
-        <div className="mt-14 grid gap-8 md:grid-cols-3 md:gap-10">
-          {reasons.map((reason) => (
-            <article className="why-card" key={reason.number}>
-              <span className="why-card__number">{reason.number}</span>
-              <h3>{reason.title}</h3>
-              <p>{reason.text}</p>
-            </article>
-          ))}
+        <div className="home-section-intro home-section-intro--light">
+          <SectionHeading eyebrow="Our honest promise" title="Travel with confidence. Travel with Sankalp." description="A clear conversation helps shape a journey around your plans." />
         </div>
-        <div className="mt-12 text-center">
-          <ButtonLink href="/#contact" variant="light">
-            Talk to the team <ArrowIcon />
-          </ButtonLink>
+        <div className="trust-grid mt-12">
+          {reasons.map((reason) => <article className="trust-card" key={reason.icon}><span>{reason.icon}</span><h3>{reason.title}</h3><p>{reason.text}</p></article>)}
         </div>
       </div>
     </section>
@@ -294,192 +211,100 @@ export function WhySankalpSection() {
 
 export function SpecialJourneysSection() {
   return (
-    <section className="section-space bg-canvas">
-      <div className="container-shell">
-        <SectionHeading
-          centered
-          description="Explore religious journeys and the distinct landscapes of North East India."
-          eyebrow="Journeys beyond the usual"
-          title="Go where the journey means more."
-        />
-        <div className="mt-12 grid gap-5 lg:grid-cols-2">
-          <article className="special-card group" id="pilgrimage">
-            <div className="special-card__image relative">
-              <Image
-                alt="Kedarnath temple below Himalayan peaks"
-                className="object-cover transition-transform duration-700 group-hover:scale-105"
-                fill
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                src="/images/char-dham-yatra.webp"
-              />
-            </div>
-            <div className="special-card__veil" />
-            <div className="special-card__copy">
-              <p className="eyebrow eyebrow--light">Sacred trails</p>
-              <h3>Plan a pilgrimage journey.</h3>
-              <p>12 Jyotirlinga, Char Dham, Kailash Mansarovar and more.</p>
-              <Link className="text-link text-link--light" href="/#contact">
-                Discuss your route <ArrowIcon />
-              </Link>
-            </div>
-          </article>
-
-          <article className="special-card group" id="north-east">
-            <div className="special-card__image relative">
-              <Image
-                alt="Living root bridge in Meghalaya"
-                className="object-cover transition-transform duration-700 group-hover:scale-105"
-                fill
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                src="/images/meghalaya.webp"
-              />
-            </div>
-            <div className="special-card__veil" />
-            <div className="special-card__copy">
-              <p className="eyebrow eyebrow--light">North East India</p>
-              <h3>Find a different pace.</h3>
-              <p>Explore Assam, Meghalaya, Sikkim and the wider North East.</p>
-              <Link className="text-link text-link--light" href="/#contact">
-                Plan a North East trip <ArrowIcon />
-              </Link>
-            </div>
-          </article>
+    <>
+      <section className="section-space bg-canvas" id="pilgrimage">
+        <div className="container-shell feature-split">
+          <div className="feature-split__copy"><p className="eyebrow">Journeys that go beyond destinations</p><h2>Meaningful journeys, planned with care.</h2><p>Explore pilgrimage routes such as 12 Jyotirlinga, Char Dham and Kailash Mansarovar. Route details and arrangements are confirmed with the team.</p><Link className="home-text-link" href="/pilgrimage-tours">Explore pilgrimage journeys <ArrowIcon /></Link></div>
+          <Link className="feature-split__image" href="/pilgrimage-tours"><Image alt="Kedarnath temple below Himalayan peaks" className="object-cover" fill sizes="(max-width: 767px) 100vw, 50vw" src="/images/char-dham-yatra.webp" /></Link>
         </div>
-      </div>
-    </section>
+      </section>
+      <section className="section-space bg-sage" id="north-east">
+        <div className="container-shell feature-split feature-split--reverse">
+          <div className="feature-split__copy"><p className="eyebrow">Discover the North East</p><h2>Take the scenic route through a different landscape.</h2><p>Explore North East destinations and published journeys. Ask the team about routes, travel dates and availability.</p><Link className="home-text-link" href="/north-east-tours">Explore North East journeys <ArrowIcon /></Link></div>
+          <Link className="feature-split__image" href="/north-east-tours"><Image alt="Waterfall in Meghalaya" className="object-cover" fill sizes="(max-width: 767px) 100vw, 50vw" src="/images/meghalaya.webp" /></Link>
+        </div>
+      </section>
+    </>
   );
 }
 
 export function TravellerFeedbackSection() {
   return (
-    <section className="feedback-section section-space bg-white" id="traveller-feedback">
-      <div className="container-shell flex flex-col items-start justify-between gap-8 rounded-[2rem] bg-[#f1efe7] px-6 py-10 sm:px-10 lg:flex-row lg:items-center lg:px-14 lg:py-12">
-        <div className="max-w-2xl">
-          <p className="eyebrow">Traveller feedback</p>
-          <h2 className="font-display text-4xl font-medium leading-tight text-ink sm:text-5xl">
-            Hear from people who have travelled with Sankalp Holidays.
-          </h2>
-          <p className="mt-4 max-w-xl text-sm leading-7 text-muted sm:text-base">
-            Read public traveller feedback shared through Google.
-          </p>
-        </div>
-        <a
-          className="inline-flex min-h-12 shrink-0 items-center gap-3 rounded-full border border-brand/25 px-5 py-3 text-sm font-semibold text-brand transition-colors hover:bg-brand hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/60"
-          href={company.googleReviewsHref}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Read Google reviews <ArrowIcon />
-        </a>
+    <section className="section-space bg-canvas" id="traveller-feedback">
+      <div className="container-shell feedback-panel">
+        <div><p className="eyebrow">Memories that travel with you</p><h2>Read traveller feedback.</h2><p>See reviews shared publicly on Google.</p></div>
+        <a className="feedback-link" href={company.googleReviewsHref} rel="noreferrer" target="_blank">Read Google reviews <ArrowIcon /></a>
       </div>
     </section>
   );
 }
 
-export function GallerySection() {
+export async function GallerySection() {
+  const managedGallery = isStitchDesignPreview() ? [] : await listPublicGalleryItems(8);
+  const images = managedGallery.length ? managedGallery.map((item) => ({ src: item.image.url, alt: item.image.altText, label: item.caption ?? "" })) : galleryImages;
   return (
-    <section className="section-space bg-canvas" id="gallery">
+    <section className="section-space bg-sage" id="gallery">
       <div className="container-shell">
-        <div className="flex flex-col gap-7 md:flex-row md:items-end md:justify-between">
-          <SectionHeading
-            description="A glimpse of places featured across the Sankalp Holidays website."
-            eyebrow="Moments from the journey"
-            title="Let the places speak."
-          />
-          <ButtonLink className="self-start md:mb-2" href="/#contact" variant="outline">
-            Plan a journey <ArrowIcon />
-          </ButtonLink>
-        </div>
-
+        <div className="home-section-intro"><SectionHeading eyebrow="Moments from our journeys" title="Places to start imagining." /><ButtonLink href="/#contact" variant="outline">Plan your trip <ArrowIcon /></ButtonLink></div>
         <div className="gallery-grid mt-10">
-          {galleryImages.map((image, index) => (
-            <figure className={`gallery-item gallery-item--${index + 1}`} key={image.src}>
-              <div className="relative h-full min-h-56 overflow-hidden rounded-3xl">
-                <Image
-                  alt={image.alt}
-                  className="object-cover transition-transform duration-700 hover:scale-105"
-                  fill
-                  sizes="(max-width: 768px) 50vw, 33vw"
-                  src={image.src}
-                />
-                <figcaption>{image.label}</figcaption>
-              </div>
-            </figure>
-          ))}
+          {images.map((image, index) => <figure className={`gallery-item gallery-item--${index + 1}`} key={`${image.src}-${index}`}><div className="relative h-full min-h-56 overflow-hidden rounded-xl"><Image alt={image.alt} className="object-cover transition-transform duration-700 hover:scale-105" fill sizes="(max-width: 768px) 50vw, 33vw" src={image.src} unoptimized={image.src.startsWith("http")} /><figcaption>{image.label}</figcaption></div></figure>)}
         </div>
       </div>
     </section>
   );
 }
 
-export function OffersSection() {
+export async function TravelInspirationSection() {
+  const posts = isStitchDesignPreview() ? { items: [] } : await listPublicBlogPosts({ page: 1, limit: 3 });
+  if (!posts.items.length) return null;
   return (
-    <section className="offers-section section-space bg-white" id="offers">
-      <div className="container-shell">
-        <div className="offers-panel">
-          <div className="offers-panel__copy">
-            <p className="eyebrow eyebrow--light">Offers and seasonal ideas</p>
-            <h2>Ask what is available for your dates.</h2>
-            <p>
-              Offers depend on the itinerary and travel dates. Contact Sankalp Holidays
-              to ask about current availability.
-            </p>
-            <ButtonLink href="/#contact" variant="light">
-              Ask about offers <ArrowIcon />
-            </ButtonLink>
-          </div>
-          <div aria-hidden="true" className="offers-panel__ornament">
-            <span>Travel</span>
-            <span>your way</span>
-          </div>
-        </div>
+    <section className="section-space bg-canvas" id="travel-inspiration">
+      <div className="container-shell"><div className="home-section-intro"><SectionHeading eyebrow="Travel inspiration" title="Ideas for the road ahead." description="Read travel articles published by Sankalp Holidays." /><ButtonLink href="/travel-inspiration" variant="outline">All articles <ArrowIcon /></ButtonLink></div>
+        <div className="inspiration-grid mt-10">{posts.items.map((post) => <Link className="inspiration-card" href={`/blog/${post.slug}`} key={post.id}><div className="inspiration-card__image">{post.featuredImage?.url ? <Image alt={post.featuredImage.altText} className="object-cover transition-transform duration-700 hover:scale-105" fill sizes="(max-width: 768px) 100vw, 33vw" src={post.featuredImage.url} unoptimized={post.featuredImage.url.startsWith("http")} /> : <div className="grid h-full place-items-center bg-[#e3ebe5] text-sm text-[#546252]">Sankalp Holidays</div>}</div><p className="eyebrow">{post.category ?? "Travel inspiration"}</p><h3>{post.title}</h3>{post.excerpt ? <p>{post.excerpt}</p> : null}<span className="home-text-link">Read article <ArrowIcon /></span></Link>)}</div>
       </div>
     </section>
   );
 }
 
-export function ContactSection() {
+export async function OffersSection() {
+  const offers = isStitchDesignPreview() ? [] : await listPublicOffers(3);
+  return (
+    <section className="section-space bg-sage" id="offers">
+      <div className="container-shell">{offers.length ? <><div className="home-section-intro"><SectionHeading eyebrow="Current offers" title="Travel offers from Sankalp Holidays." description="Published offers are shown only within their approved validity dates." /></div><div className="mt-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{offers.map((offer) => <article className="overflow-hidden rounded-xl border border-[#d2d8d4] bg-white" key={offer.id}>{offer.image?.url ? <div className="relative h-52"><Image alt={offer.image.altText} className="object-cover" fill sizes="(max-width: 768px) 100vw, 33vw" src={offer.image.url} unoptimized={offer.image.url.startsWith("http")} /></div> : null}<div className="p-5"><p className="text-xs font-bold uppercase tracking-wide text-[#546252]">Valid {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(offer.validFrom))} – {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" }).format(new Date(offer.validUntil))}</p><h3 className="mt-3 font-display text-2xl text-[#171d1b]">{offer.title}</h3><p className="mt-2 text-sm leading-6 text-[#59635e]">{offer.description}</p>{offer.packageTitles.length ? <p className="mt-3 text-xs text-[#78817c]">Applies to: {offer.packageTitles.join(", ")}</p> : null}</div></article>)}</div></> : <div className="offers-panel"><div className="offers-panel__copy"><p className="eyebrow eyebrow--light">Travel planning</p><h2>Ask about travel options for your dates.</h2><p>Availability and pricing are confirmed with the Sankalp Holidays team.</p><ButtonLink href="/#contact" variant="light">Ask the team <ArrowIcon /></ButtonLink></div><div aria-hidden="true" className="offers-panel__ornament"><span>Go</span><span>somewhere</span></div></div>}</div>
+    </section>
+  );
+}
+
+export async function ContactSection({ initialPackageSlug }: { initialPackageSlug?: string }) {
+  const preview = isStitchDesignPreview();
+  const managed = preview ? null : await getPublicSiteSettings().catch((error: unknown) => {
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    console.error(`[Homepage Contact] Managed settings unavailable (${errorName}).`);
+    return null;
+  });
+  const phone = managed ? managed.phones?.[0] : company.phone;
+  const email = managed ? managed.emails?.[0] : company.email;
+  const address = managed ? managed.officeAddress : company.address;
+  const contactHref = phone ? `tel:${phone.replace(/[^+\d]/g, "")}` : email ? `mailto:${email}` : "#contact";
+  const publishedContent = await Promise.all([
+    listPublishedPackages({ page: 1, limit: 50, sort: "featured" }),
+    listPublishedDestinations({ page: 1, limit: 50 }),
+  ]).catch((error: unknown) => {
+    if (!preview) throw error;
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    console.error(`[Homepage Contact] Published enquiry options unavailable (${errorName}).`);
+    return null;
+  });
+  const enquiryPackages = publishedContent?.[0].data.map((item) => ({ id: item.id, title: item.title, slug: item.slug, destinations: item.destinations.map((destination) => ({ id: destination.id, name: destination.name })) })) ?? [];
+  const enquiryDestinations = publishedContent?.[1].data.map((item) => ({ id: item.id, name: item.name, slug: item.slug })) ?? [];
   return (
     <section className="contact-section section-space bg-canvas" id="contact">
-      <div className="container-shell grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
-        <div>
-          <p className="eyebrow">Your next journey starts here</p>
-          <h2 className="max-w-3xl font-display text-5xl font-medium leading-[0.95] tracking-[-0.04em] text-ink sm:text-6xl lg:text-7xl">
-            Tell us where you would like to go.
-          </h2>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-muted">
-            Share your route and travel dates with the team. Current rates and availability
-            are confirmed on enquiry.
-          </p>
-        </div>
-        <div className="contact-card">
-          <a className="contact-card__primary" href={company.phoneHref}>
-            <span className="contact-card__label">Call Sankalp Holidays</span>
-            <span>{company.phone}</span>
-          </a>
-          <a className="contact-card__secondary" href={company.emailHref}>
-            {company.email} <ArrowIcon />
-          </a>
-          <p className="contact-card__address">{company.address}</p>
-        </div>
-      </div>
+      <div className="container-shell contact-editorial"><div><p className="eyebrow">Your next journey starts here</p><h2>Tell us where you would like to go.</h2><p>Share your destination ideas and travel dates. The team can discuss an itinerary and current quote with you.</p><ButtonLink href={contactHref} variant="primary">Talk to the team <ArrowIcon /></ButtonLink></div><div className="contact-card">{phone ? <a className="contact-card__primary" href={`tel:${phone.replace(/[^+\d]/g, "")}`}><span className="contact-card__label">Call Sankalp Holidays</span><span>{phone}</span></a> : null}{email ? <a className="contact-card__secondary" href={`mailto:${email}`}>{email} <ArrowIcon /></a> : null}{address ? <p className="contact-card__address">{address}</p> : null}</div></div>
+      <div className="container-shell mt-10"><div className="rounded-xl border border-[#d2d8d4] bg-white p-5 sm:p-8"><div className="max-w-2xl"><p className="eyebrow">Plan a trip</p><h3 className="font-display text-3xl text-ink sm:text-4xl">Send us your travel enquiry.</h3><p className="mt-3 text-sm leading-6 text-[#59635e]">Your contact details are shared only with authorized staff to follow up on this request.</p></div><EnquiryForm destinations={enquiryDestinations} initialPackageSlug={initialPackageSlug} packages={enquiryPackages} /></div></div>
     </section>
   );
 }
 
-export function HomepageSections() {
-  return (
-    <main id="main-content">
-      <HeroSection />
-      <DestinationSection />
-      <FeaturedPackageSection />
-      <TourCategorySection />
-      <WhySankalpSection />
-      <SpecialJourneysSection />
-      <TravellerFeedbackSection />
-      <GallerySection />
-      <OffersSection />
-      <ContactSection />
-    </main>
-  );
+export function HomepageSections({ initialPackageSlug }: { initialPackageSlug?: string }) {
+  return <main className="home-page" id="main-content"><HeroSection /><TourCategorySection /><DestinationSection /><FeaturedPackageSection /><WhySankalpSection /><SpecialJourneysSection /><TravellerFeedbackSection /><GallerySection /><TravelInspirationSection /><OffersSection /><ContactSection initialPackageSlug={initialPackageSlug} /></main>;
 }

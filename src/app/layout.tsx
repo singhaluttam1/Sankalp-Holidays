@@ -14,6 +14,7 @@ const sansFont = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://sankalpholidays.com"),
   title: {
     default: "Sankalp Holidays",
     template: "%s | Sankalp Holidays",

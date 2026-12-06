@@ -9,11 +9,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "admin:create": "node scripts/create-admin-user.mjs",
+    "admin:indexes": "node scripts/ensure-admin-module-indexes.mjs",
+    "test": "node scripts/run-typescript-tests.mjs"
   },
   "dependencies": {
     "mongoose": "^9.12.3",
     "next": "^16.4.6",
+    "next-auth": "^5.0.0-beta.32",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

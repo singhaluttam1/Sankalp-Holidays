@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import { HomepageSections } from "@/components/home/sections";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  title: "Travel, made personal",
+  title: "Your Journey, Our Commitment",
   description:
-    "Explore domestic, international, pilgrimage, North East and group journeys with Sankalp Holidays. Request a quote for your travel dates.",
+    "Discover destinations and thoughtfully curated domestic, international, pilgrimage, North East and group journeys with Sankalp Holidays.",
   openGraph: {
-    title: "Sankalp Holidays | Travel, made personal",
+    title: "Sankalp Holidays | Your Journey, Our Commitment",
     description:
       "Explore destinations and request a tailored travel quote with Sankalp Holidays.",
     type: "website",
   },
 };
 
-export default function HomePage() {
-  return <HomepageSections />;
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ package?: string }> }) {
+  const { package: packageSlug } = await searchParams;
+  return <HomepageSections initialPackageSlug={packageSlug} />;
 }

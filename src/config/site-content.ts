@@ -10,27 +10,42 @@ export const company = {
   email: "sankalpholidays@gmail.com",
   emailHref: "mailto:sankalpholidays@gmail.com",
   address: "Mission Compound, Saharanpur, Uttar Pradesh 247001",
-  googleReviewsHref:
-    "https://www.google.com/search?q=sankalpholidays#lrd=0x390eeabdcc40195d:0xf246022da61c7fb9,1,,,,",
+  googleReviewsHref: "https://maps.app.goo.gl/Pb26Sh7qNfRknnDk6",
 };
 
+export function getCompanyDisplayName(name?: string | null): string {
+  const normalizedName = name?.trim().replace(/\s+2\.0$/i, "").trim();
+  return normalizedName || company.name;
+}
+
 export const primaryNavigation: NavigationItem[] = [
-  { label: "Domestic", href: "/#category-domestic" },
-  { label: "International", href: "/#category-international" },
-  { label: "Pilgrimage", href: "/#category-pilgrimage" },
-  { label: "North East", href: "/#north-east" },
-  { label: "Group tours", href: "/#category-group" },
-  { label: "Traveller feedback", href: "/#traveller-feedback" },
-  { label: "About", href: "/#why-sankalp" },
-  { label: "Contact", href: "/#contact" },
+  { label: "Home", href: "/" },
+  { label: "Domestic Tours", href: "/domestic-tours" },
+  { label: "International Tours", href: "/international-tours" },
+  { label: "Pilgrimage Tours", href: "/pilgrimage-tours" },
+  { label: "North East", href: "/north-east-tours" },
+  { label: "Group Tours", href: "/group-tours" },
+  { label: "About Us", href: "/about" },
+  { label: "Contact Us", href: "/contact" },
 ];
 
+export const tourNavigationGroups = [
+  { id: "domestic", label: "Domestic Tours", href: "/domestic-tours", category: "domestic" },
+  { id: "international", label: "International Tours", href: "/international-tours", category: "international" },
+] as const;
+
+export type TourNavigationGroup = (typeof tourNavigationGroups)[number] & {
+  destinations: Array<{ name: string; slug: string }>;
+};
+
 export const footerNavigation: NavigationItem[] = [
-  { label: "Destinations", href: "/#destinations" },
-  { label: "Featured packages", href: "/#packages" },
+  { label: "Destinations", href: "/destinations" },
+  { label: "Featured packages", href: "/packages" },
+  { label: "Travel inspiration", href: "/travel-inspiration" },
+  { label: "Testimonials", href: "/testimonials" },
   { label: "Tour categories", href: "/#tour-categories" },
-  { label: "About Sankalp Holidays", href: "/#why-sankalp" },
-  { label: "Contact Sankalp Holidays", href: "/#contact" },
+  { label: "About Sankalp Holidays", href: "/about" },
+  { label: "Contact Sankalp Holidays", href: "/contact" },
 ];
 
 export const socialLinks: NavigationItem[] = [

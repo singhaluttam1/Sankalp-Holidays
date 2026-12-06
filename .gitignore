@@ -9,7 +9,7 @@ coverage/
 *.tsbuildinfo
 
 # Local environment files and secrets
-.env*
+.env.local
 !.env.example
 
 # Local tooling and operating system files

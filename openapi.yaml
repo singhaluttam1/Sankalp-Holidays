@@ -1,0 +1,1240 @@
+openapi: 3.1.0
+info:
+  title: Sankalp Holidays API
+  version: 1.0.0
+  description: Public content, enquiry and review APIs plus authenticated admin content operations for Sankalp Holidays 2.0.
+servers:
+  - url: /api/v1
+paths:
+  /site:
+    get:
+      operationId: getPublicSiteSettings
+      summary: Get approved public-facing company and contact settings
+      responses:
+        "200":
+          description: Public-safe settings only; no private admin fields or storage keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteSettingsResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /destinations:
+    get:
+      operationId: listDestinations
+      summary: List published destinations
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [domestic, international]
+        - name: region
+          in: query
+          description: Lowercase region key, such as north or north_east.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 50
+            pattern: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+      responses:
+        "200":
+          description: Published destinations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedDestinations"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /destinations/{slug}:
+    get:
+      operationId: getDestinationBySlug
+      summary: Get a published destination and its public packages
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: Published destination detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationDetailResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /packages:
+    get:
+      operationId: listPackages
+      summary: List published packages
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: category
+          in: query
+          schema:
+            type: string
+            enum: [domestic, international, pilgrimage, north_east, group]
+        - name: destination
+          in: query
+          description: Published destination slug.
+          schema:
+            type: string
+            pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        - name: minPrice
+          in: query
+          description: Minimum starting price in INR rupees; converted to paise for filtering.
+          schema:
+            type: number
+            minimum: 0
+            multipleOf: 0.01
+        - name: maxPrice
+          in: query
+          description: Maximum starting price in INR rupees; converted to paise for filtering.
+          schema:
+            type: number
+            minimum: 0
+            multipleOf: 0.01
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [featured, newest, price_asc, price_desc]
+            default: featured
+      responses:
+        "200":
+          description: Published packages with only published destination associations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedPackages"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /packages/{slug}:
+    get:
+      operationId: getPackageBySlug
+      summary: Get a published package and its public destination associations
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: Published package detail. Starting price is an integer amount in paise.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackageDetailResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /packages/{packageId}/reviews:
+    get:
+      operationId: listApprovedPackageReviews
+      summary: List approved public reviews for a package
+      parameters:
+        - $ref: "#/components/parameters/PackageId"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Approved reviews only. Private contact details, notes and verification evidence are excluded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedReviews"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /testimonials:
+    get:
+      operationId: listApprovedTestimonials
+      summary: List approved public testimonials, featured first
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Approved review content only; private contact details and moderation notes are excluded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedReviews"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /google-reviews/photos:
+    get:
+      operationId: redirectGooglePlacePhoto
+      summary: Resolve a live Google Places photo without caching it
+      description: Requires the configured Google Place ID to match the photo resource. Proxies the Place Photos API request using a server-only key and redirects to Google's temporary photo URI. The response is never cached.
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: Photo resource name from the configured place, in places/{placeId}/photos/{photoResource} form.
+          schema:
+            type: string
+            pattern: "^places/[A-Za-z0-9_-]+/photos/[A-Za-z0-9_-]+$"
+      responses:
+        "302":
+          description: Temporary redirect to the live Google photo URI; do not cache.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store, max-age=0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: Process-local request limit reached for this connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /gallery:
+    get:
+      operationId: listPublicGallery
+      summary: List published gallery items
+      responses:
+        "200":
+          description: Published gallery items without internal storage identifiers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessGalleryList"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /offers:
+    get:
+      operationId: listActiveOffers
+      summary: List currently valid published offers
+      responses:
+        "200":
+          description: Published offers within their configured validity period.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessOfferList"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /blog:
+    get:
+      operationId: listPublishedBlogPosts
+      summary: List published articles
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Published articles only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedBlogPosts"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /blog/{slug}:
+    get:
+      operationId: getPublishedBlogPost
+      summary: Get one published article
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: Published article content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlogPostResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /enquiries:
+    post:
+      operationId: submitEnquiry
+      summary: Persist a public travel enquiry
+      description: Public submissions are throttled per application process. Admin notification delivery is not configured until the business selects a provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicEnquirySubmission"
+      responses:
+        "201":
+          description: Enquiry stored; private contact details are returned only to the submitting visitor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          description: Submission limit reached for this connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /reviews:
+    post:
+      operationId: submitReview
+      summary: Submit a package review for moderation
+      description: New reviews are private and pending. Approval and traveller verification are separate admin decisions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicReviewSubmission"
+      responses:
+        "201":
+          description: Review stored in pending state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          description: Submission limit reached for this connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboardOverview
+      summary: Get persisted admin dashboard metrics and recent activity
+      description: Requires an active Auth.js administrator session with dashboard:read permission. Activity omits internal notes and customer contact details.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      responses:
+        "200":
+          description: Dashboard counts and recent activity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminDashboardResponse"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/{resource}:
+    parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [packages, destinations, enquiries, reviews, gallery, offers, blog, settings, audit-logs]
+    get:
+      operationId: listAdminRecords
+      summary: List records for an authorized admin module
+      description: Requires a session and the module permission. Enquiry contact data is available only to enquiry managers; review contact fields are limited to administrator roles.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: entityType
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Records for the selected authorized module.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedObjects"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      operationId: createAdminContentRecord
+      summary: Create an admin-managed content record
+      description: Supports packages, destinations, gallery items, offers and blog posts. Requires content:manage.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminMutationPayload"
+      responses:
+        "201":
+          description: Record created and audited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    patch:
+      operationId: updateAdminSiteSettings
+      summary: Save the primary public site settings
+      description: Only the settings resource accepts a collection-level PUT. Requires settings:manage.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminMutationPayload"
+      responses:
+        "200":
+          description: Public site settings saved and audited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /admin/{resource}/{id}:
+    parameters:
+      - name: resource
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [packages, destinations, enquiries, reviews, gallery, offers, blog]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-f0-9]{24}$"
+    get:
+      operationId: getAdminRecord
+      summary: Read one admin record
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      responses:
+        "200":
+          description: Record details for the authorized module.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateAdminRecord
+      summary: Update one authorized admin record
+      description: Requires the permission for the selected module. Enquiry status uses this endpoint; internal notes and review moderation actions use the dedicated subresources below. Content records are field-mapped and validated.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminMutationPayload"
+      responses:
+        "200":
+          description: Workflow update saved and audited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessObject"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: archiveAdminContentRecord
+      summary: Archive a content record
+      description: Packages and destinations are archived rather than hard-deleted. Requires content:manage.
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      responses:
+        "200":
+          description: Content record archived and audited.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/{resource}/{id}/notes:
+    parameters:
+      - $ref: "#/components/parameters/AdminResource"
+      - $ref: "#/components/parameters/AdminId"
+    post:
+      operationId: addAdminInternalNote
+      summary: Add an internal note to an enquiry or review
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, minLength: 1, maxLength: 3000 }
+      responses:
+        "200":
+          description: Note stored privately and action audited.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/{resource}/{id}/moderation:
+    parameters:
+      - $ref: "#/components/parameters/AdminResource"
+      - $ref: "#/components/parameters/AdminId"
+    patch:
+      operationId: moderateReview
+      summary: Approve, reject or hide a review
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [approved, rejected, hidden] }
+      responses:
+        "200": { description: Review moderation state updated and audited. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/{resource}/{id}/verification:
+    parameters:
+      - $ref: "#/components/parameters/AdminResource"
+      - $ref: "#/components/parameters/AdminId"
+    patch:
+      operationId: setTravellerVerification
+      summary: Set or revoke traveller verification
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verified]
+              properties:
+                verified: { type: boolean }
+      responses:
+        "200": { description: Verification state and actor history saved. }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/{resource}/{id}/featured:
+    parameters:
+      - $ref: "#/components/parameters/AdminResource"
+      - $ref: "#/components/parameters/AdminId"
+    patch:
+      operationId: setReviewFeatured
+      summary: Feature or unfeature an approved review
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [featured]
+              properties:
+                featured: { type: boolean }
+      responses:
+        "200": { description: Featured state saved and audited. }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/{resource}/{id}/publish:
+    parameters:
+      - $ref: "#/components/parameters/AdminResource"
+      - $ref: "#/components/parameters/AdminId"
+    post:
+      operationId: publishAdminRecord
+      summary: Publish a package or destination
+      security:
+        - AuthSession: []
+        - SecureAuthSession: []
+      responses:
+        "200": { description: Publication state saved and audited. }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    AuthSession:
+      type: apiKey
+      in: cookie
+      name: authjs.session-token
+      description: Auth.js session cookie used in non-secure local development.
+    SecureAuthSession:
+      type: apiKey
+      in: cookie
+      name: __Secure-authjs.session-token
+      description: Auth.js session cookie used when secure cookies are enabled.
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 12
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 120
+        pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    PackageId:
+      name: packageId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{24}$"
+    AdminResource:
+      name: resource
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [packages, destinations, enquiries, reviews, gallery, offers, blog]
+    AdminId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{24}$"
+  responses:
+    ValidationError:
+      description: Invalid path or query parameter.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: The requested item is unavailable or not published.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InternalError:
+      description: The request could not be completed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthenticated:
+      description: No valid active admin session.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: The active admin does not have permission to view dashboard metrics.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: The dashboard service or database is unavailable.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: A record conflicts with an existing unique or business constraint.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    SuccessObject:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          additionalProperties: true
+    PaginatedObjects:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    AdminMutationPayload:
+      type: object
+      additionalProperties: true
+      description: Module-specific payload; the server maps only allowlisted fields and validates each value.
+    PublicEnquirySubmission:
+      type: object
+      required: [customerName, phone]
+      properties:
+        customerName: { type: string, minLength: 1, maxLength: 160 }
+        phone: { type: string, minLength: 7, maxLength: 32 }
+        email: { type: string, format: email, maxLength: 254 }
+        destinationId: { type: string, pattern: "^[a-f0-9]{24}$" }
+        packageId: { type: string, pattern: "^[a-f0-9]{24}$" }
+        travelDate: { type: string, format: date }
+        adults: { type: integer, minimum: 1, maximum: 100, default: 1 }
+        children: { type: integer, minimum: 0, maximum: 100, default: 0 }
+        budgetAmount: { type: integer, minimum: 0, description: Optional whole INR rupees. }
+        message: { type: string, maxLength: 5000 }
+    PublicReviewSubmission:
+      type: object
+      required: [customerName, packageId, rating, reviewText]
+      properties:
+        customerName: { type: string, minLength: 1, maxLength: 120 }
+        contactEmail: { type: string, format: email, maxLength: 254, description: Private; at least one contact method is required. }
+        contactPhone: { type: string, maxLength: 32, description: Private; at least one contact method is required. }
+        packageId: { type: string, pattern: "^[a-f0-9]{24}$" }
+        travelDate: { type: string, format: date }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        reviewText: { type: string, minLength: 1, maxLength: 5000 }
+    PublicReview:
+      type: object
+      required: [id, customerName, packageId, packageTitle, rating, reviewText, verifiedTraveller, featured]
+      properties:
+        id: { type: string }
+        customerName: { type: string }
+        packageId: { type: string }
+        packageTitle: { type: string }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        reviewText: { type: string }
+        travelDate: { type: string, format: date-time }
+        verifiedTraveller: { type: boolean }
+        featured: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    PaginatedReviews:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/PublicReview" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    SuccessGalleryList:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, image, sortOrder]
+            properties:
+              id: { type: string }
+              image: { type: object, required: [url, altText], properties: { url: { type: string }, altText: { type: string } } }
+              caption: { type: string }
+              category: { type: string }
+              sortOrder: { type: integer }
+    SuccessOfferList:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, title, slug, description, packageTitles, validFrom, validUntil]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              slug: { type: string }
+              description: { type: string }
+              packageTitles: { type: array, items: { type: string } }
+              validFrom: { type: string, format: date-time }
+              validUntil: { type: string, format: date-time }
+    PaginatedBlogPosts:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/BlogPost" }
+        pagination: { $ref: "#/components/schemas/Pagination" }
+    BlogPost:
+      type: object
+      required: [id, title, slug, tags]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: string }
+        body: { type: string }
+        category: { type: string }
+        tags: { type: array, items: { type: string } }
+        byline: { type: string }
+        publishedAt: { type: string, format: date-time }
+    BlogPostResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data: { $ref: "#/components/schemas/BlogPost" }
+    SiteSettingsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success: { const: true }
+        data:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: "null"
+    AdminDashboardResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          type: object
+          required: [databaseConnected, counts, recentActivity]
+          properties:
+            databaseConnected:
+              const: true
+            counts:
+              type: object
+              required: [packages, destinations, enquiries, pendingEnquiries, reviews, pendingReviews]
+              properties:
+                packages:
+                  type: integer
+                  minimum: 0
+                destinations:
+                  type: integer
+                  minimum: 0
+                enquiries:
+                  type: integer
+                  minimum: 0
+                pendingEnquiries:
+                  type: integer
+                  minimum: 0
+                  description: Enquiries with new or follow_up_required status.
+                reviews:
+                  type: integer
+                  minimum: 0
+                pendingReviews:
+                  type: integer
+                  minimum: 0
+            recentActivity:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                required: [id, action, entityType, createdAt]
+                properties:
+                  id:
+                    type: string
+                  action:
+                    type: string
+                  entityType:
+                    type: string
+                  createdAt:
+                    type: string
+                    format: date-time
+    Pagination:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+    ErrorResponse:
+      type: object
+      required: [success, error]
+      properties:
+        success:
+          const: false
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [VALIDATION_ERROR, NOT_FOUND, INTERNAL_ERROR, UNAUTHENTICATED, FORBIDDEN, SERVICE_UNAVAILABLE, CONFLICT, RATE_LIMITED]
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    SuccessDestinationList:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DestinationSummary"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    SuccessPackageList:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          const: true
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PackageSummary"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    PaginatedDestinations:
+      allOf:
+        - $ref: "#/components/schemas/SuccessDestinationList"
+    PaginatedPackages:
+      allOf:
+        - $ref: "#/components/schemas/SuccessPackageList"
+    ImageReference:
+      type: object
+      required: [altText, sortOrder]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+        altText:
+          type: string
+          maxLength: 240
+        caption:
+          type: string
+          maxLength: 300
+        sortOrder:
+          type: integer
+          minimum: 0
+        isCover:
+          type: boolean
+    SeoMetadata:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 70
+        description:
+          type: string
+          maxLength: 180
+        canonicalPath:
+          type: string
+          pattern: "^/"
+        indexable:
+          type: boolean
+    DestinationSummary:
+      type: object
+      required: [id, name, slug, category, region, country, shortDescription, images]
+      properties:
+        id:
+          type: string
+          pattern: "^[a-f0-9]{24}$"
+        name:
+          type: string
+        slug:
+          type: string
+        category:
+          type: string
+          enum: [domestic, international]
+        region:
+          type: string
+        country:
+          type: string
+        shortDescription:
+          type: string
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageReference"
+    DestinationDetail:
+      allOf:
+        - $ref: "#/components/schemas/DestinationSummary"
+        - type: object
+          required: [attractions, relatedDestinations, packages]
+          properties:
+            description:
+              type: string
+            attractions:
+              type: array
+              items:
+                type: object
+                required: [name]
+                properties:
+                  name:
+                    type: string
+                  description:
+                    type: string
+                  image:
+                    $ref: "#/components/schemas/ImageReference"
+            bestTimeToVisit:
+              type: string
+            seo:
+              $ref: "#/components/schemas/SeoMetadata"
+            relatedDestinations:
+              type: array
+              items:
+                $ref: "#/components/schemas/DestinationSummary"
+            packages:
+              type: array
+              maxItems: 8
+              items:
+                $ref: "#/components/schemas/PackageSummary"
+    PackageDuration:
+      type: object
+      required: [days, nights]
+      properties:
+        days:
+          type: integer
+          minimum: 1
+        nights:
+          type: integer
+          minimum: 0
+    PackageSummary:
+      type: object
+      required: [id, title, slug, category, duration, currency, images, featured, destinations]
+      properties:
+        id:
+          type: string
+          pattern: "^[a-f0-9]{24}$"
+        title:
+          type: string
+        slug:
+          type: string
+        category:
+          type: string
+          enum: [domestic, international, pilgrimage, north_east, group]
+        summary:
+          type: string
+        duration:
+          $ref: "#/components/schemas/PackageDuration"
+        startLocation:
+          type: string
+        endLocation:
+          type: string
+        priceFrom:
+          type: integer
+          minimum: 0
+          description: Integer INR paise; ₹10,000 is represented as 1,000,000.
+        currency:
+          const: INR
+        pricingNote:
+          type: string
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageReference"
+        featured:
+          type: boolean
+        destinations:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/DestinationSummary"
+    PackageDetail:
+      allOf:
+        - $ref: "#/components/schemas/PackageSummary"
+        - type: object
+          required: [highlights, itinerary, inclusions, exclusions, departureDates, relatedPackages]
+          properties:
+            description:
+              type: string
+            highlights:
+              type: array
+              items:
+                type: string
+            itinerary:
+              type: array
+              items:
+                type: object
+                required: [dayNumber, title, description, places, meals]
+                properties:
+                  dayNumber:
+                    type: integer
+                    minimum: 1
+                  title:
+                    type: string
+                  description:
+                    type: string
+                  places:
+                    type: array
+                    items:
+                      type: string
+                  meals:
+                    type: array
+                    items:
+                      type: string
+                  accommodation:
+                    type: string
+            inclusions:
+              type: array
+              items:
+                type: string
+            exclusions:
+              type: array
+              items:
+                type: string
+            transportation:
+              type: string
+            accommodation:
+              type: string
+            departureDates:
+              type: array
+              items:
+                type: object
+                required: [startDate]
+                properties:
+                  startDate:
+                    type: string
+                    format: date-time
+                  endDate:
+                    type: string
+                    format: date-time
+            seo:
+              $ref: "#/components/schemas/SeoMetadata"
+            relatedPackages:
+              type: array
+              maxItems: 4
+              items:
+                $ref: "#/components/schemas/PackageSummary"
+    DestinationDetailResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/DestinationDetail"
+    PackageDetailResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          const: true
+        data:
+          $ref: "#/components/schemas/PackageDetail"

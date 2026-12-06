@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 
+export const dynamic = "force-dynamic";
+
 export default function SiteLayout({
   children,
 }: Readonly<{
@@ -10,7 +12,7 @@ export default function SiteLayout({
   return (
     <div className="site-shell">
       <SiteHeader />
-      {children}
+      <div className="site-content">{children}</div>
       <SiteFooter />
     </div>
   );
