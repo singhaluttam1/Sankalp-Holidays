@@ -1,0 +1,5 @@
+[build.environment]
+  # MONGODB_DATABASE holds only the database name ("sankalp_holidays"), which is
+  # intentionally used as a code default and documented. It is not a credential,
+  # so exclude it from secrets scanning. MONGODB_URI and AUTH_SECRET stay scanned.
+  SECRETS_SCAN_OMIT_KEYS = "MONGODB_DATABASE"
